@@ -1,10 +1,18 @@
-name: CI/CD
+name: CI
+
+# Lint, secret scan and IPK build. Runs on pull requests, and is reused by publish.yml and
+# dependabot-auto-merge.yml.
 
 on:
   pull_request:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  workflow_call:
+    outputs:
+      version:
+        description: App version from app/appinfo.json
+        value: ${{ jobs.build.outputs.version }}
+      ipk:
+        description: IPK file name in the "ipk" artifact
+        value: ${{ jobs.build.outputs.ipk }}
 
 permissions:
   contents: read
@@ -80,55 +88,3 @@ jobs:
           name: ipk
           path: dist/*.ipk
           if-no-files-found: error
-
-  deploy-pages:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    # Never cancel a Pages deployment half-way; queue the next one instead.
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}player.html
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          path: docs
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-
-  release:
-    # One release per app version: bump "version" in app/appinfo.json to publish a new IPK.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: v${{ needs.build.outputs.version }}
-      IPK: ${{ needs.build.outputs.ipk }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ipk
-          path: dist
-      - name: Create release
-        run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::notice::Release $TAG already exists; bump the version in app/appinfo.json to publish a new one."
-            exit 0
-          fi
-          (cd dist && sha256sum "$IPK" > "$IPK.sha256")
-          gh release create "$TAG" "dist/$IPK" "dist/$IPK.sha256" \
-            --target "$GITHUB_SHA" --title "Fireplace $TAG" --generate-notes

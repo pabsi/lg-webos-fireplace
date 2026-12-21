@@ -1,0 +1,55 @@
+name: Dependabot auto-merge
+
+# Squash-merges Dependabot's "chore(deps)" minor and patch pull requests (version and security updates)
+# once CI passes on them. Majors, and updates with no semver type, are left for a person to merge.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    # Opened by Dependabot from a branch in this repo. Not github.actor: it is the last actor on the
+    # PR, not its author, so it can be spoofed (https://docs.zizmor.sh/audits/#bot-conditions).
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.title, 'chore(deps)')
+    uses: ./.github/workflows/ci.yml
+
+  merge:
+    needs: ci
+    runs-on: ubuntu-latest
+    # Dependabot runs get a read-only token; these raise it for this job only.
+    permissions:
+      contents: write # merge and delete the branch
+      pull-requests: write # merge the pull request
+      actions: write # start the Publish workflow
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Merge
+        # update-type is the highest change in the PR (a group included); empty when unknown.
+        if: contains(fromJSON('["version-update:semver-minor","version-update:semver-patch"]'), steps.metadata.outputs.update-type)
+        # Only the commit CI just tested: a newer push to the branch makes this fail.
+        # A merge made with GITHUB_TOKEN starts no workflow (only a dispatch does), so start Publish by hand,
+        # and only when the update changed what gets shipped: the TV app or the hosted player.
+        run: |
+          gh pr merge "$PR_URL" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$HEAD_SHA"
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
+          if grep -qE '^(app|docs)/' <<<"$files"; then
+            gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main
+          fi

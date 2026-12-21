@@ -1,0 +1,35 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps) # "chore(deps): bump …", the titles dependabot-auto-merge.yml merges
+    # Minor and patch updates are merged without review: wait a week so a compromised version can be caught and
+    # pulled first. Security updates are not delayed (cooldown only applies to version updates).
+    cooldown:
+      default-days: 7
+    groups:
+      version-updates:
+        applies-to: version-updates
+        patterns:
+          - '*'
+      security-updates:
+        applies-to: security-updates
+        patterns:
+          - '*'
+
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    cooldown:
+      default-days: 7
+    groups:
+      version-updates:
+        applies-to: version-updates
+        patterns:
+          - '*'
