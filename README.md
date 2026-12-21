@@ -4,11 +4,11 @@ A tiny LG webOS TV app. It opens straight into a full-screen YouTube fireplace v
 
 ## What's in this repo
 
-| Path                       | What it is                                                                                                  |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `app/`                     | The TV app, packaged as an `.ipk`. It handles the full-screen view, the remote keys and the saved video ID. |
-| `docs/`                    | The hosted player, on GitHub Pages at `https://pabsi.github.io/lg-webos-fireplace/player.html?v=<ID>`.      |
-| `.github/workflows/ci.yml` | Lint, build the `.ipk`, deploy `docs/` to Pages, publish a release.                                         |
+| Path       | What it is                                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------------------------------- |
+| `app/`     | The TV app, packaged as an `.ipk`. It handles the full-screen view, the remote keys and the saved video ID. |
+| `docs/`    | The hosted player, on GitHub Pages at `https://pabsi.github.io/lg-webos-fireplace/player.html?v=<ID>`.      |
+| `.github/` | CI, publishing (Pages and releases), Dependabot and its auto-merge.                                         |
 
 Why the hosted player? YouTube refuses embeds that send no HTTP Referer (error 153), and a packaged app runs from `file://`, so it can't send one. The app embeds the hosted page, and the page embeds YouTube. The video ID stays on the TV and is passed in the URL, so changing videos never touches GitHub.
 
@@ -87,11 +87,15 @@ ares-package app -o dist           # build dist/com.fireplace.player_<version>_a
 
 Shipped JavaScript must stay ES5 because older TVs run old browsers. ESLint enforces this.
 
-**CI/CD** (`.github/workflows/ci.yml`):
+**CI/CD** (`.github/workflows/`):
 
-- **Every PR and every push to `main`:** pre-commit checks, a secret scan of the full git history, and a build of the `.ipk`.
-- **Merge to `main`:** also deploys `docs/` to GitHub Pages.
-- **Releases:** a merge to `main` also creates release `v<version>` with the `.ipk` and its SHA-256 checksum attached, but only if that version hasn't been released yet. To ship a new `.ipk`, bump `version` in `app/appinfo.json`.
+| Workflow                    | When                 | What                                                                                                                     |
+| --------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `ci.yml`                    | Every PR             | pre-commit checks, a secret scan of the full git history, and a build of the `.ipk`                                      |
+| `publish.yml`               | Every push to `main` | Runs CI, deploys `docs/` to GitHub Pages, and releases `v<version>` (the `.ipk` plus its SHA-256) if that version is new |
+| `dependabot-auto-merge.yml` | Dependabot PRs       | Runs CI, then squash-merges minor and patch updates. Starts `publish.yml` if `app/` or `docs/` changed                   |
+
+To ship a new `.ipk`, bump `version` in `app/appinfo.json`. Dependabot keeps the GitHub Actions and pre-commit hooks up to date (`.github/dependabot.yml`), waiting 7 days before proposing a new version. CodeQL scans the code using GitHub's default setup.
 
 GitHub Pages must use **Source: GitHub Actions** (repository Settings → Pages).
 
