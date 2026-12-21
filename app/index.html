@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fireplace</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="player-host"></div>
+
+    <div id="message" class="off"></div>
+
+    <div id="popup" class="off">
+      <div class="box">
+        <label for="video-input">YouTube video ID or URL</label>
+        <input
+          id="video-input"
+          type="text"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+        <p class="hint">OK: play &amp; save &nbsp;&middot;&nbsp; BACK: cancel</p>
+        <p id="popup-error"></p>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

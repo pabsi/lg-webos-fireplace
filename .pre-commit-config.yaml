@@ -1,0 +1,47 @@
+# Install once: pre-commit install
+# Run on everything: pre-commit run --all-files
+# Node hooks use the Node.js on PATH (nvm included) instead of downloading one.
+default_language_version:
+  node: system
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-json
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
+
+  # Secrets in staged changes
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # Formatting: HTML, CSS, JS, JSON, Markdown, YAML
+  - repo: https://github.com/rbubley/mirrors-prettier
+    rev: v3.10.3
+    hooks:
+      - id: prettier
+
+  # JS linting; also rejects syntax newer than ES5 (old webOS browsers)
+  - repo: local
+    hooks:
+      - id: eslint
+        name: eslint
+        language: node
+        entry: eslint
+        files: ^(app|docs)/.*\.js$
+        additional_dependencies: [eslint@10.17.0]
+
+  # GitHub Actions workflow linting
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
