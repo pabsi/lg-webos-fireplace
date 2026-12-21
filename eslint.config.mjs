@@ -5,6 +5,7 @@ const browserGlobals = {
   location: 'readonly',
   setTimeout: 'readonly',
   clearTimeout: 'readonly',
+  setInterval: 'readonly',
 };
 
 export default [

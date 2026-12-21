@@ -102,15 +102,15 @@
 
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (e.origin !== PLAYER_ORIGIN || !d || d.source !== 'fireplace-player') return;
-    if (d.videoId !== currentId) return; // stale message from a replaced frame
+    // Only the current player frame counts; messages from a replaced frame are ignored.
+    if (e.origin !== PLAYER_ORIGIN || !frame || e.source !== frame.contentWindow) return;
+    if (!d || d.source !== 'fireplace-player') return;
 
-    if (d.type === 'ready' || d.type === 'playing') {
-      clearTimeout(loadTimer);
-      clearTimeout(retryTimer);
-      hideMessage();
-    } else if (d.type === 'error') {
-      clearTimeout(loadTimer);
+    // Any message proves the player page is reachable.
+    clearTimeout(loadTimer);
+    clearTimeout(retryTimer);
+
+    if (d.type === 'error') {
       showMessage(
         'Cannot play video ' +
           currentId +
@@ -118,6 +118,8 @@
           d.code +
           '). Press RED to choose another.'
       );
+    } else {
+      hideMessage();
     }
   });
 
@@ -165,18 +167,11 @@
     }
     closePopup();
     saveId(id);
-    if (id !== currentId) play(id);
+    // Re-entering the current id while a message is shown retries it.
+    if (id !== currentId || message.className !== 'off') play(id);
   }
 
   // ---------- keys ----------
-
-  function exitApp() {
-    if (window.webOS && typeof window.webOS.platformBack === 'function') {
-      window.webOS.platformBack();
-    } else {
-      window.close();
-    }
-  }
 
   document.addEventListener(
     'keydown',
@@ -200,7 +195,7 @@
         openPopup();
       } else if (key === KEY_BACK) {
         e.preventDefault();
-        exitApp();
+        window.close(); // exits the app on webOS
       }
     },
     true
