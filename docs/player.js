@@ -4,8 +4,9 @@
  * (file://) cannot send. The app embeds this page instead, and this page embeds YouTube.
  *
  * Usage: player.html?v=<11-char video id>
- * Messages to parent: {source:'fireplace-player', type:'ready'|'playing'|'error', code?}
+ * Messages to parent: {source:'fireplace-player', type:'loaded'|'ready'|'playing'|'error', code?}
  * Messages from parent: {source:'fireplace-app', type:'unmute'}
+ * If playback stops progressing for STALL_MS (network drop, stuck buffering), the page reloads itself.
  * ES5 on purpose: older webOS Chromium builds.
  */
 (function () {
@@ -13,13 +14,20 @@
 
   var DEFAULT_VIDEO_ID = 'mSX3OyW9Rao';
   var ID_RE = /^[A-Za-z0-9_-]{11}$/;
+  var AUTOPLAY_CHECK_MS = 4000;
+  var WATCHDOG_MS = 60000;
+  // Long enough to sit through an unskippable ad, during which the video's own time does not move.
+  var STALL_MS = 180000;
 
+  // A valid id needs no URL decoding; anything else falls back to the default.
   var match = /[?&]v=([^&#]*)/.exec(location.search);
-  var requested = match ? decodeURIComponent(match[1]) : '';
-  var videoId = ID_RE.test(requested) ? requested : DEFAULT_VIDEO_ID;
+  var videoId = match && ID_RE.test(match[1]) ? match[1] : DEFAULT_VIDEO_ID;
 
   var player = null;
   var mutedFallback = false;
+  var failed = false;
+  var lastTime = -1;
+  var lastProgressAt = new Date().getTime();
 
   function notify(type, extra) {
     if (window.parent === window) return;
@@ -77,7 +85,8 @@
               player.mute();
               player.playVideo();
             }
-          }, 4000);
+          }, AUTOPLAY_CHECK_MS);
+          setInterval(watchdog, WATCHDOG_MS);
         },
         onStateChange: function (e) {
           if (e.data === YT.PlayerState.ENDED) {
@@ -89,15 +98,29 @@
           }
         },
         onError: function (e) {
+          failed = true; // reloading will not fix a bad or non-embeddable video
           notify('error', { code: e.data });
         },
       },
     });
   };
 
+  function watchdog() {
+    if (failed) return;
+    var t = player.getCurrentTime();
+    var now = new Date().getTime();
+    if (t !== lastTime) {
+      lastTime = t;
+      lastProgressAt = now;
+    } else if (now - lastProgressAt >= STALL_MS) {
+      location.reload();
+    }
+  }
+
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (d && d.source === 'fireplace-app' && d.type === 'unmute') unmute();
+    if (e.source !== window.parent || !d || d.source !== 'fireplace-app') return;
+    if (d.type === 'unmute') unmute();
   });
 
   document.addEventListener('keydown', unmute); // standalone browser testing
@@ -105,4 +128,7 @@
   var api = document.createElement('script');
   api.src = 'https://www.youtube.com/iframe_api';
   document.head.appendChild(api);
+
+  // Tells the app this page is reachable, independently of the YouTube API loading.
+  notify('loaded');
 })();

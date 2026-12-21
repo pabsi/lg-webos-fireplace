@@ -39,6 +39,45 @@ Download the `.ipk` from [Releases](https://github.com/pabsi/lg-webos-fireplace/
 
 Developer Mode sessions expire unless you extend them, and apps installed this way are removed when they do.
 
+## Home Assistant
+
+You can start the app from Home Assistant with the [LG webOS TV integration](https://www.home-assistant.io/integrations/webostv/). Its [`webostv.command`](https://www.home-assistant.io/actions/webostv.command/) action sends a raw webOS command. `system.launcher/launch` with an app `id` is the call the underlying library makes to launch apps ([aiowebostv](https://github.com/home-assistant-libs/aiowebostv/blob/main/aiowebostv/webos_client.py)):
+
+```yaml
+action: webostv.command
+target:
+  entity_id: media_player.lg_webos_tv # your TV entity
+data:
+  command: system.launcher/launch
+  payload:
+    id: com.fireplace.player
+```
+
+If **Fireplace** shows up in the TV entity's `source_list` attribute, `media_player.select_source` with `source: Fireplace` does the same thing.
+
+Example automation: turn the TV on at 20:00 and start the fireplace. `media_player.turn_on` only works once you've set up the integration's [turn-on automation](https://www.home-assistant.io/integrations/webostv/), usually with Wake-on-LAN.
+
+```yaml
+alias: Fireplace at 20:00
+triggers:
+  - trigger: time
+    at: '20:00:00'
+actions:
+  - action: media_player.turn_on
+    target:
+      entity_id: media_player.lg_webos_tv
+  - wait_template: "{{ states('media_player.lg_webos_tv') not in ['off', 'unavailable'] }}"
+    timeout: '00:01:00'
+    continue_on_timeout: false
+  - action: webostv.command
+    target:
+      entity_id: media_player.lg_webos_tv
+    data:
+      command: system.launcher/launch
+      payload:
+        id: com.fireplace.player
+```
+
 ## Development
 
 ```bash
@@ -52,7 +91,7 @@ Shipped JavaScript must stay ES5 because older TVs run old browsers. ESLint enfo
 
 - **Every PR and every push to `main`:** pre-commit checks, a secret scan of the full git history, and a build of the `.ipk`.
 - **Merge to `main`:** also deploys `docs/` to GitHub Pages.
-- **Releases:** a merge to `main` also creates release `v<version>` with the `.ipk` attached, but only if that version hasn't been released yet. To ship a new `.ipk`, bump `version` in `app/appinfo.json`.
+- **Releases:** a merge to `main` also creates release `v<version>` with the `.ipk` and its SHA-256 checksum attached, but only if that version hasn't been released yet. To ship a new `.ipk`, bump `version` in `app/appinfo.json`.
 
 GitHub Pages must use **Source: GitHub Actions** (repository Settings → Pages).
 
@@ -61,3 +100,5 @@ GitHub Pages must use **Source: GitHub Actions** (repository Settings → Pages)
 - The official YouTube embed can't turn ads off. Whether ads appear depends on the video.
 - If the TV's browser blocks autoplay with sound, playback starts muted and unmutes on the next key press.
 - If GitHub Pages is unreachable, the app shows a message and retries every 30 seconds.
+- If playback stops moving forward for 3 minutes (a network drop or stuck buffering), the player reloads itself.
+- The TV's own energy-saving settings may switch it off after hours without a remote key press. If you leave the fireplace running, check the TV's auto power-off setting.

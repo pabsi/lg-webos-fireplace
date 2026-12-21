@@ -31,6 +31,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
       - name: pre-commit
         # The gitleaks hook only scans staged changes; the next step scans the full history instead.
         env:
@@ -84,6 +88,10 @@ jobs:
     permissions:
       pages: write
       id-token: write
+    # Never cancel a Pages deployment half-way; queue the next one instead.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}player.html
@@ -121,4 +129,6 @@ jobs:
             echo "::notice::Release $TAG already exists; bump the version in app/appinfo.json to publish a new one."
             exit 0
           fi
-          gh release create "$TAG" "dist/$IPK" --target "$GITHUB_SHA" --title "Fireplace $TAG" --generate-notes
+          (cd dist && sha256sum "$IPK" > "$IPK.sha256")
+          gh release create "$TAG" "dist/$IPK" "dist/$IPK.sha256" \
+            --target "$GITHUB_SHA" --title "Fireplace $TAG" --generate-notes
